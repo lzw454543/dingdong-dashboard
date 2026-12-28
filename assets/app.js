@@ -159,10 +159,25 @@
   const salesDateOptions = DATA.salesDates.map((d) => ({ value: d, label: `${shortDate(d)} ${weekday(d)}` }));
   const inventoryDateOptions = DATA.inventoryDates.map((d) => ({ value: d, label: `${shortDate(d)} 快照` }));
 
-  const salesState = {
-    products: new Set(productOptions.map((o) => o.value)),
-    warehouses: new Set(warehouseOptions.map((o) => o.value)),
-    dates: new Set(salesDateOptions.map((o) => o.value)),
+  const salesDateState = new Set(salesDateOptions.map((o) => o.value));
+  const allProductValues = new Set(productOptions.map((o) => o.value));
+  const allWarehouseValues = new Set(warehouseOptions.map((o) => o.value));
+
+  // KPI/月度图使用共同日期下的整体口径；A/B 两张图的商品、仓库筛选互相独立。
+  const salesOverviewState = {
+    products: new Set(allProductValues),
+    warehouses: new Set(allWarehouseValues),
+    dates: salesDateState,
+  };
+  const productSalesState = {
+    products: new Set(allProductValues),
+    warehouses: new Set(allWarehouseValues),
+    dates: salesDateState,
+  };
+  const warehouseSalesState = {
+    products: new Set(allProductValues),
+    warehouses: new Set(allWarehouseValues),
+    dates: salesDateState,
   };
   const inventoryState = {
     products: new Set(productOptions.map((o) => o.value)),
@@ -185,23 +200,23 @@
   const hiddenInventorySeries = new Set();
   const hiddenTurnoverSeries = new Set();
 
-  function aggregateSales() {
+  function aggregateSales(state = salesOverviewState) {
     const totals = new Map(DATA.salesDates.map((d) => [d, 0]));
     DATA.sales.forEach((r) => {
       if (
-        salesState.products.has(String(r.productId)) &&
-        salesState.warehouses.has(r.warehouse) &&
-        salesState.dates.has(r.date)
+        state.products.has(String(r.productId)) &&
+        state.warehouses.has(r.warehouse) &&
+        state.dates.has(r.date)
       ) totals.set(r.date, (totals.get(r.date) || 0) + Number(r.qty || 0));
     });
-    return DATA.salesDates.filter((d) => salesState.dates.has(d)).sort()
+    return DATA.salesDates.filter((d) => state.dates.has(d)).sort()
       .map((date) => ({ date, value: totals.get(date) || 0 }));
   }
 
-  function aggregateMonthly(daily) {
+  function aggregateMonthly(daily, state = salesOverviewState) {
     const groups = new Map();
     const dayCounts = new Map();
-    salesState.dates.forEach((date) => {
+    state.dates.forEach((date) => {
       const ym = date.slice(0, 7);
       dayCounts.set(ym, (dayCounts.get(ym) || 0) + 1);
     });
@@ -426,9 +441,9 @@
     });
   }
 
-  function renderSalesKpis(daily) {
+  function renderSalesKpis(daily, state = salesOverviewState) {
     const total = daily.reduce((sum, r) => sum + r.value, 0);
-    const days = salesState.dates.size;
+    const days = state.dates.size;
     const avg = days ? total / days : 0;
     let peak = null;
     daily.forEach((r) => { if (!peak || r.value > peak.value) peak = r; });
@@ -437,21 +452,21 @@
       kpiCard("accent", "选中范围销量", fmtInt(total), unitText),
       kpiCard("", "日均销量", fmt1(avg), `${fmtInt(days)} 个所选销售日`),
       kpiCard("teal", "单日峰值", peak ? fmtInt(peak.value) : "—", peak ? `${fullDate(peak.date)} ${weekday(peak.date)}` : "请选择时间"),
-      kpiCard("amber", "当前筛选范围", `${salesState.products.size} 商品 / ${salesState.warehouses.size} 仓`, `时间已选 ${days} 天`),
+      kpiCard("amber", "当前筛选范围", `${state.products.size} 商品 / ${state.warehouses.size} 仓`, `时间已选 ${days} 天`),
     ].join("");
   }
 
-  function buildSalesDimensionSeries(dimension) {
-    const labels = DATA.salesDates.filter((d) => salesState.dates.has(d)).sort();
+  function buildSalesDimensionSeries(dimension, state) {
+    const labels = DATA.salesDates.filter((d) => state.dates.has(d)).sort();
     const dimensionItems = dimension === "product"
-      ? productOptions.filter((o) => salesState.products.has(o.value)).map((o, i) => ({ key: o.value, label: o.label, color: colorAt(i) }))
-      : DATA.warehouses.filter((w) => salesState.warehouses.has(w)).map((w, i) => ({ key: w, label: w, color: colorAt(i) }));
+      ? productOptions.filter((o) => state.products.has(o.value)).map((o, i) => ({ key: o.value, label: o.label, color: colorAt(i) }))
+      : DATA.warehouses.filter((w) => state.warehouses.has(w)).map((w, i) => ({ key: w, label: w, color: colorAt(i) }));
 
     const series = dimensionItems.map((item) => {
       const values = labels.map((date) => DATA.sales.reduce((sum, r) => {
         const dateMatch = r.date === date;
         const dimensionMatch = dimension === "product" ? String(r.productId) === item.key : r.warehouse === item.key;
-        const otherMatch = dimension === "product" ? salesState.warehouses.has(r.warehouse) : salesState.products.has(String(r.productId));
+        const otherMatch = dimension === "product" ? state.warehouses.has(r.warehouse) : state.products.has(String(r.productId));
         return dateMatch && dimensionMatch && otherMatch ? sum + Number(r.qty || 0) : sum;
       }, 0));
       return { key: item.key, name: item.label, label: item.label, color: item.color, values };
@@ -466,6 +481,7 @@
     const legendId = isProduct ? "productSeriesLegend" : "warehouseSeriesLegend";
     const toggleId = isProduct ? "salesProductViewToggle" : "salesWarehouseViewToggle";
     const hiddenSet = isProduct ? hiddenProductSeries : hiddenWarehouseSeries;
+    const state = isProduct ? productSalesState : warehouseSalesState;
     const toggle = $(toggleId);
 
     toggle.querySelectorAll("button").forEach((button) => {
@@ -485,7 +501,7 @@
 
     if (view === "aggregate") {
       $(legendId).innerHTML = "";
-      const daily = aggregateSales();
+      const daily = aggregateSales(state);
       renderLineChart($(hostId), {
         ...chartOptions,
         labels: daily.map((r) => r.date),
@@ -499,7 +515,7 @@
       return;
     }
 
-    const built = buildSalesDimensionSeries(isProduct ? "product" : "warehouse");
+    const built = buildSalesDimensionSeries(isProduct ? "product" : "warehouse", state);
     renderLegend(legendId, built.items, hiddenSet, renderSales);
     const visibleSeries = built.series.filter((s) => !hiddenSet.has(s.key));
     renderLineChart($(hostId), {
@@ -510,12 +526,12 @@
   }
 
   function renderSales() {
-    const daily = aggregateSales();
-    renderSalesKpis(daily);
+    const daily = aggregateSales(salesOverviewState);
+    renderSalesKpis(daily, salesOverviewState);
     renderSalesDimensionChart("product");
     renderSalesDimensionChart("warehouse");
 
-    const monthly = aggregateMonthly(daily);
+    const monthly = aggregateMonthly(daily, salesOverviewState);
     const modeLabel = monthMode === "sum" ? "月销量" : "月日均销量";
     renderLineChart($("monthlyChart"), {
       labels: monthly.map((r) => r.ym),
@@ -666,24 +682,36 @@
     renderTurnover();
   }
 
-  mountMultiSelect($("salesProductFilter"), {
-    label: "商品名称",
-    options: productOptions,
-    selected: salesState.products,
-    onChange: renderAll,
-  });
-  mountMultiSelect($("salesWarehouseFilter"), {
-    label: "仓库",
-    options: warehouseOptions,
-    selected: salesState.warehouses,
-    onChange: renderAll,
-  });
   mountMultiSelect($("salesDateFilter"), {
     label: "时间",
     options: salesDateOptions,
-    selected: salesState.dates,
+    selected: salesDateState,
     quickLast7: true,
-    onChange: renderAll,
+    onChange: renderSales,
+  });
+  mountMultiSelect($("productChartProductFilter"), {
+    label: "A 商品名称",
+    options: productOptions,
+    selected: productSalesState.products,
+    onChange: renderSales,
+  });
+  mountMultiSelect($("productChartWarehouseFilter"), {
+    label: "A 仓库",
+    options: warehouseOptions,
+    selected: productSalesState.warehouses,
+    onChange: renderSales,
+  });
+  mountMultiSelect($("warehouseChartWarehouseFilter"), {
+    label: "B 仓库",
+    options: warehouseOptions,
+    selected: warehouseSalesState.warehouses,
+    onChange: renderSales,
+  });
+  mountMultiSelect($("warehouseChartProductFilter"), {
+    label: "B 商品名称",
+    options: productOptions,
+    selected: warehouseSalesState.products,
+    onChange: renderSales,
   });
 
   mountMultiSelect($("inventoryProductFilter"), {
