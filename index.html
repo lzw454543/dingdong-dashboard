@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="wrap topbar-inner">
       <div>
-        <div class="eyebrow">DINGDONG CHANNEL · SALES &amp; INVENTORY</div>
+        <div class="eyebrow">DINGDONG CHANNEL · SALES · INVENTORY · TURNOVER</div>
         <h1>食验室叮咚渠道销售与库存看板</h1>
         <p id="metaLine" class="meta">数据加载中…</p>
       </div>
@@ -31,9 +31,12 @@
         </p>
       </div>
       <div class="logic-tags">
-        <span>日销售趋势</span>
+        <span>PSD 整体趋势</span>
+        <span>PSD 分产品</span>
+        <span>PSD 分仓库</span>
         <span>月度趋势</span>
-        <span>库存快照折线</span>
+        <span>库存五类指标</span>
+        <span>周转天数</span>
       </div>
     </section>
 
@@ -41,7 +44,7 @@
       <div class="section-head">
         <div>
           <h2>1. PSD 销售数据</h2>
-          <p>筛选商品、仓库和销售日期后，图表按日期汇总销量。</p>
+          <p>筛选商品、仓库和销售日期后，可查看汇总、分产品、分仓库和月度趋势。</p>
         </div>
         <div class="section-number">01</div>
       </div>
@@ -58,7 +61,7 @@
         <div class="chart-title-row">
           <div>
             <h3>A. PSD 整体日趋势</h3>
-            <p>横轴为销售日期，纵轴为所选范围内的销量合计。</p>
+            <p>横轴为销售日期，纵轴为所选商品、仓库和日期范围内的销量合计。</p>
           </div>
         </div>
         <div id="dailyChart" class="chart-host"></div>
@@ -67,7 +70,29 @@
       <div class="chart-block">
         <div class="chart-title-row">
           <div>
-            <h3>B. 月度趋势</h3>
+            <h3>B. PSD 分产品日趋势</h3>
+            <p>每个选中商品生成一条独立曲线；点击右上角图例可临时显示或隐藏。</p>
+          </div>
+          <div id="productSeriesLegend" class="legend"></div>
+        </div>
+        <div id="productSeriesChart" class="chart-host"></div>
+      </div>
+
+      <div class="chart-block">
+        <div class="chart-title-row">
+          <div>
+            <h3>C. PSD 分仓库发货趋势</h3>
+            <p>每个选中仓库生成一条独立发货销量曲线；点击图例可临时显示或隐藏。</p>
+          </div>
+          <div id="warehouseSeriesLegend" class="legend"></div>
+        </div>
+        <div id="warehouseSeriesChart" class="chart-host tall"></div>
+      </div>
+
+      <div class="chart-block">
+        <div class="chart-title-row">
+          <div>
+            <h3>D. 月度趋势</h3>
             <p>按销售日期所在自然月汇总；若所选日期未覆盖整月，会标注实际天数。</p>
           </div>
           <div class="segmented" id="monthMetricToggle" role="group" aria-label="月度指标">
@@ -84,7 +109,7 @@
       <div class="section-head">
         <div>
           <h2>2. 仓库库存表</h2>
-          <p>按商品、仓库和库存快照日期筛选，对比四类库存指标。</p>
+          <p>按商品、仓库和库存快照日期筛选，对比五类库存指标。</p>
         </div>
         <div class="section-number">02</div>
       </div>
@@ -107,24 +132,53 @@
         </div>
         <div id="inventoryChart" class="chart-host tall"></div>
         <p class="chart-note">
-          注：“总仓和门店库存总量”等于“总仓库存 + 门店总库存”；“在途库存”为单独指标，未计入可用库存总量。
+          注：“总仓和门店库存总量”等于“总仓库存 + 门店总库存”，不含在途；“总量+在途库存”等于“总仓库存 + 门店总库存 + 在途库存”。
         </p>
       </div>
     </section>
 
-    <section class="card detail-section">
-      <div class="section-head compact">
+    <section class="card dashboard-section" id="turnoverSection">
+      <div class="section-head">
         <div>
-          <h2>筛选后明细</h2>
-          <p>用于核对图表汇总结果，最多展示当前筛选后的前 1,000 行。</p>
+          <h2>3. 各产品各仓可周转天数</h2>
+          <p>以库存文件命名日为时间节点，按所选商品、仓库和快照日期计算周转天数。</p>
         </div>
-        <div class="segmented" id="detailModeToggle" role="group" aria-label="明细类型">
-          <button type="button" data-mode="sales" class="active">销售明细</button>
-          <button type="button" data-mode="inventory">库存明细</button>
-        </div>
+        <div class="section-number">03</div>
       </div>
-      <div class="table-wrap">
-        <table id="detailTable"></table>
+
+      <div class="filters">
+        <div id="turnoverProductFilter" class="filter-slot"></div>
+        <div id="turnoverWarehouseFilter" class="filter-slot"></div>
+        <div id="turnoverDateFilter" class="filter-slot"></div>
+      </div>
+
+      <div id="turnoverKpis" class="kpi-grid"></div>
+
+      <div class="chart-block">
+        <div class="chart-title-row">
+          <div>
+            <h3>库存周转天数趋势</h3>
+            <p>可切换 A/B/C 三类口径，并在“聚合”和“分产品”视图之间切换。</p>
+          </div>
+          <div class="chart-controls">
+            <div class="segmented" id="turnoverMetricToggle" role="group" aria-label="周转指标">
+              <button type="button" data-metric="store">A 门店</button>
+              <button type="button" data-metric="total" class="active">B 总库存</button>
+              <button type="button" data-metric="totalWithTransit">C 含在途</button>
+            </div>
+            <div class="segmented" id="turnoverViewToggle" role="group" aria-label="聚合或分产品">
+              <button type="button" data-view="aggregate" class="active">聚合</button>
+              <button type="button" data-view="byProduct">分产品</button>
+            </div>
+          </div>
+        </div>
+        <div id="turnoverLegend" class="legend turnover-legend"></div>
+        <div id="turnoverChart" class="chart-host tall"></div>
+        <p class="chart-note">
+          计算口径：对快照日 D，取前 7 天（D-7 至 D-1）销量合计 ÷ 7 作为日均销量；
+          A = 门店库存 ÷ 日均销量；B =（总仓库存 + 门店库存）÷ 日均销量；
+          C =（总仓库存 + 门店库存 + 在途库存）÷ 日均销量。日均销量为 0 时显示“—”。
+        </p>
       </div>
     </section>
   </main>
