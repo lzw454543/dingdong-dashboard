@@ -353,3 +353,31 @@ tbody tr:hover { background: #f8fbff; }
   .chart-host { min-height: 300px; }
   .chart-host.tall { min-height: 340px; }
 }
+
+/* 2026-12-28 扩展：分离曲线、五类库存与周转模块 */
+.kpi-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.kpi.purple { border-color: #ddd0fb; background: linear-gradient(135deg, #f5f1ff, #fff); }
+.chart-title-row .legend { max-width: min(680px, 100%); }
+.chart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.turnover-legend {
+  justify-content: flex-start;
+  max-width: none;
+  margin: 2px 0 12px;
+}
+.chart-host { min-height: 320px; }
+.chart-host.tall { min-height: 380px; }
+
+@media (max-width: 620px) {
+  .chart-controls { width: 100%; justify-content: stretch; }
+  .chart-controls .segmented { width: 100%; }
+  .chart-controls .segmented button { flex: 1 1 auto; padding: 8px 8px; }
+  .chart-title-row .legend { max-width: 100%; }
+  .turnover-legend { margin-bottom: 10px; }
+}
