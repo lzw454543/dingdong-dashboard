@@ -176,6 +176,8 @@
   };
 
   let monthMode = "sum";
+  let salesProductView = "byProduct";
+  let salesWarehouseView = "byWarehouse";
   let turnoverMetric = "total";
   let turnoverView = "aggregate";
   const hiddenProductSeries = new Set();
@@ -458,41 +460,58 @@
   }
 
   function renderSalesDimensionChart(kind) {
-    const dimension = kind === "product" ? "product" : "warehouse";
-    const hostId = kind === "product" ? "productSeriesChart" : "warehouseSeriesChart";
-    const legendId = kind === "product" ? "productSeriesLegend" : "warehouseSeriesLegend";
-    const hiddenSet = kind === "product" ? hiddenProductSeries : hiddenWarehouseSeries;
-    const built = buildSalesDimensionSeries(dimension);
+    const isProduct = kind === "product";
+    const view = isProduct ? salesProductView : salesWarehouseView;
+    const hostId = isProduct ? "productSeriesChart" : "warehouseSeriesChart";
+    const legendId = isProduct ? "productSeriesLegend" : "warehouseSeriesLegend";
+    const toggleId = isProduct ? "salesProductViewToggle" : "salesWarehouseViewToggle";
+    const hiddenSet = isProduct ? hiddenProductSeries : hiddenWarehouseSeries;
+    const toggle = $(toggleId);
 
-    renderLegend(legendId, built.items, hiddenSet, renderSales);
-    const visibleSeries = built.series.filter((s) => !hiddenSet.has(s.key));
+    toggle.querySelectorAll("button").forEach((button) => {
+      const expected = isProduct ? button.dataset.view === "byProduct" : button.dataset.view === "byWarehouse";
+      const active = button.dataset.view === "aggregate" ? view === "aggregate" : expected && view !== "aggregate";
+      button.classList.toggle("active", active);
+    });
 
-    renderLineChart($(hostId), {
-      labels: built.labels,
-      series: visibleSeries,
+    const chartOptions = {
       xFormatter: shortDate,
       tooltipTitle: (d) => `${fullDate(d)} ${weekday(d)}`,
       yFormatter: fmtInt,
       tooltipValue: fmtInt,
-      height: kind === "product" ? 370 : 390,
-      ariaLabel: kind === "product" ? "PSD 分产品日趋势折线图" : "PSD 分仓库发货趋势折线图",
+      height: isProduct ? 370 : 390,
+      ariaLabel: isProduct ? "PSD 分产品日趋势折线图" : "PSD 分仓库发货趋势折线图",
+    };
+
+    if (view === "aggregate") {
+      $(legendId).innerHTML = "";
+      const daily = aggregateSales();
+      renderLineChart($(hostId), {
+        ...chartOptions,
+        labels: daily.map((r) => r.date),
+        series: [{
+          key: "aggregate",
+          name: "所选范围合计",
+          color: isProduct ? "#2457d6" : "#0f766e",
+          values: daily.map((r) => r.value),
+        }],
+      });
+      return;
+    }
+
+    const built = buildSalesDimensionSeries(isProduct ? "product" : "warehouse");
+    renderLegend(legendId, built.items, hiddenSet, renderSales);
+    const visibleSeries = built.series.filter((s) => !hiddenSet.has(s.key));
+    renderLineChart($(hostId), {
+      ...chartOptions,
+      labels: built.labels,
+      series: visibleSeries,
     });
   }
 
   function renderSales() {
     const daily = aggregateSales();
     renderSalesKpis(daily);
-    renderLineChart($("dailyChart"), {
-      labels: daily.map((r) => r.date),
-      series: [{ name: "销量", color: "#2457d6", values: daily.map((r) => r.value) }],
-      xFormatter: shortDate,
-      tooltipTitle: (d) => `${fullDate(d)} ${weekday(d)}`,
-      yFormatter: fmtInt,
-      tooltipValue: fmtInt,
-      height: 360,
-      ariaLabel: "PSD 整体日趋势折线图",
-    });
-
     renderSalesDimensionChart("product");
     renderSalesDimensionChart("warehouse");
 
@@ -710,6 +729,20 @@
     if (!button) return;
     monthMode = button.dataset.mode;
     $("monthMetricToggle").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === button));
+    renderSales();
+  });
+
+  $("salesProductViewToggle").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-view]");
+    if (!button) return;
+    salesProductView = button.dataset.view;
+    renderSales();
+  });
+
+  $("salesWarehouseViewToggle").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-view]");
+    if (!button) return;
+    salesWarehouseView = button.dataset.view;
     renderSales();
   });
 
