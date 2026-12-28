@@ -381,3 +381,20 @@ tbody tr:hover { background: #f8fbff; }
   .chart-title-row .legend { max-width: 100%; }
   .turnover-legend { margin-bottom: 10px; }
 }
+
+/* 2026-12-28 销售模块聚合/分离控件 */
+.chart-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.chart-actions .legend { max-width: min(680px, 100%); }
+@media (max-width: 620px) {
+  .chart-actions { width: 100%; align-items: stretch; }
+  .chart-actions .legend { justify-content: flex-start; }
+  .chart-actions .segmented { width: 100%; }
+  .chart-actions .segmented button { flex: 1 1 auto; }
+}
