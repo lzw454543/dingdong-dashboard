@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>食验室叮咚渠道销售与库存看板</title>
-  <link rel="stylesheet" href="assets/styles.css?v=20261228-sales-view" />
+  <link rel="stylesheet" href="assets/styles.css?v=20261228-chart-filters" />
 </head>
 <body>
   <header class="topbar">
@@ -44,14 +44,12 @@
       <div class="section-head">
         <div>
           <h2>1. PSD 销售数据</h2>
-          <p>筛选商品、仓库和销售日期；A/B 图均可在“聚合”和“分离”视图之间切换。</p>
+          <p>顶部选择共同销售日期；A 图独立选择商品和仓库并按商品分线，B 图独立选择商品和仓库并按仓库分线。</p>
         </div>
         <div class="section-number">01</div>
       </div>
 
-      <div class="filters">
-        <div id="salesProductFilter" class="filter-slot"></div>
-        <div id="salesWarehouseFilter" class="filter-slot"></div>
+      <div class="filters sales-date-filters">
         <div id="salesDateFilter" class="filter-slot"></div>
       </div>
 
@@ -61,7 +59,7 @@
         <div class="chart-title-row">
           <div>
             <h3>A. 分产品日趋势曲线</h3>
-            <p>“聚合”显示所选商品、仓库和日期范围内的合计；“分产品”时每个选中商品一条独立曲线。</p>
+            <p>商品作为分线维度；下方仓库仅用于筛选参与计算的仓库，不改变“每个选中商品一条曲线”的显示逻辑。</p>
           </div>
           <div class="chart-actions">
             <div id="productSeriesLegend" class="legend"></div>
@@ -71,6 +69,10 @@
             </div>
           </div>
         </div>
+                <div class="chart-filters" aria-label="A 分产品日趋势筛选">
+          <div id="productChartProductFilter" class="filter-slot"></div>
+          <div id="productChartWarehouseFilter" class="filter-slot"></div>
+        </div>
         <div id="productSeriesChart" class="chart-host"></div>
       </div>
 
@@ -78,7 +80,7 @@
         <div class="chart-title-row">
           <div>
             <h3>B. 分仓库发货趋势曲线</h3>
-            <p>“聚合”显示所选商品、仓库和日期范围内的合计；“分仓库”时每个选中仓库一条独立发货曲线。</p>
+            <p>仓库作为分线维度；下方商品仅用于筛选参与计算的商品，不改变“每个选中仓库一条发货曲线”的显示逻辑。</p>
           </div>
           <div class="chart-actions">
             <div id="warehouseSeriesLegend" class="legend"></div>
@@ -87,6 +89,10 @@
               <button type="button" data-view="byWarehouse" class="active">分仓库</button>
             </div>
           </div>
+        </div>
+                <div class="chart-filters" aria-label="B 分仓库发货趋势筛选">
+          <div id="warehouseChartWarehouseFilter" class="filter-slot"></div>
+          <div id="warehouseChartProductFilter" class="filter-slot"></div>
         </div>
         <div id="warehouseSeriesChart" class="chart-host tall"></div>
       </div>
@@ -191,7 +197,7 @@
     </div>
   </footer>
 
-  <script src="assets/data.js?v=20261228-sales-view"></script>
-  <script src="assets/app.js?v=20261228-sales-view"></script>
+  <script src="assets/data.js?v=20261228-chart-filters"></script>
+  <script src="assets/app.js?v=20261228-chart-filters"></script>
 </body>
 </html>
