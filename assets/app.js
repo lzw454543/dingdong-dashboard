@@ -12,14 +12,15 @@
   const fmtInt = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 }).format;
   const fmt1 = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format;
   const unitText = DATA.meta.units && DATA.meta.units.length ? "单位：" + DATA.meta.units.join(" / ") : "销量单位以原表为准";
+  const CHART_PALETTE = ["#2457d6", "#0f766e", "#d97706", "#dc2626", "#7c3aed", "#0891b2", "#be185d", "#65a30d", "#ea580c", "#475569"];
+  const colorAt = (i) => CHART_PALETTE[i % CHART_PALETTE.length];
+  const isFiniteNumber = (v) => typeof v === "number" && Number.isFinite(v);
+  const fmtDays = (v) => isFiniteNumber(v) ? fmt1(v) : "—";
 
   function esc(value) {
     return String(value == null ? "" : value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   function shortDate(iso) {
@@ -34,6 +35,15 @@
 
   function weekday(iso) {
     return ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][new Date(iso + "T00:00:00").getDay()];
+  }
+
+  function addDaysISO(iso, delta) {
+    const dt = new Date(iso + "T00:00:00");
+    dt.setDate(dt.getDate() + delta);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const d = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
   }
 
   function mountMultiSelect(host, config) {
@@ -59,8 +69,7 @@
             <label class="ms-option">
               <input type="checkbox" value="${esc(o.value)}" ${selected.has(o.value) ? "checked" : ""} />
               <span>${esc(optionLabel(o))}</span>
-            </label>
-          `).join("")}
+            </label>`).join("")}
         </div>
       </div>`;
 
@@ -71,21 +80,18 @@
 
     function syncButton() {
       const count = selected.size;
+      const title = allValues.map((v) => optionLabel(options.find((o) => o.value === v))).join("、");
       let text;
-      let title = allValues.map((v) => optionLabel(options.find((o) => o.value === v))).join("、");
-      if (count === allValues.length) {
-        text = `${config.label}：全部`;
-      } else if (count === 0) {
+      if (count === allValues.length) text = `${config.label}：全部`;
+      else if (count === 0) {
         text = `${config.label}：未选择`;
-        title = "未选择任何项目";
+        button.title = "未选择任何项目";
+        return;
       } else if (count === 1) {
         const value = Array.from(selected)[0];
         const option = options.find((o) => o.value === value);
         text = `${config.label}：${option ? optionLabel(option) : value}`;
-        title = text;
-      } else {
-        text = `${config.label}：已选 ${count}/${allValues.length} 项`;
-      }
+      } else text = `${config.label}：已选 ${count}/${allValues.length} 项`;
       button.textContent = text;
       button.title = title;
     }
@@ -96,9 +102,7 @@
     }
 
     function syncOptionChecks() {
-      optionBoxes.forEach((box) => {
-        box.checked = selected.has(box.value);
-      });
+      optionBoxes.forEach((box) => { box.checked = selected.has(box.value); });
       syncAllCheckbox();
       syncButton();
     }
@@ -115,11 +119,8 @@
     panel.addEventListener("click", (event) => event.stopPropagation());
 
     allCheckbox.addEventListener("change", () => {
-      if (allCheckbox.checked) {
-        allValues.forEach((v) => selected.add(v));
-      } else {
-        selected.clear();
-      }
+      if (allCheckbox.checked) allValues.forEach((v) => selected.add(v));
+      else selected.clear();
       syncOptionChecks();
       config.onChange();
     });
@@ -168,10 +169,19 @@
     warehouses: new Set(warehouseOptions.map((o) => o.value)),
     dates: new Set(inventoryDateOptions.map((o) => o.value)),
   };
+  const turnoverState = {
+    products: new Set(productOptions.map((o) => o.value)),
+    warehouses: new Set(warehouseOptions.map((o) => o.value)),
+    dates: new Set(inventoryDateOptions.map((o) => o.value)),
+  };
 
   let monthMode = "sum";
-  let detailMode = "sales";
+  let turnoverMetric = "total";
+  let turnoverView = "aggregate";
+  const hiddenProductSeries = new Set();
+  const hiddenWarehouseSeries = new Set();
   const hiddenInventorySeries = new Set();
+  const hiddenTurnoverSeries = new Set();
 
   function aggregateSales() {
     const totals = new Map(DATA.salesDates.map((d) => [d, 0]));
@@ -180,13 +190,9 @@
         salesState.products.has(String(r.productId)) &&
         salesState.warehouses.has(r.warehouse) &&
         salesState.dates.has(r.date)
-      ) {
-        totals.set(r.date, (totals.get(r.date) || 0) + Number(r.qty || 0));
-      }
+      ) totals.set(r.date, (totals.get(r.date) || 0) + Number(r.qty || 0));
     });
-    return DATA.salesDates
-      .filter((d) => salesState.dates.has(d))
-      .sort()
+    return DATA.salesDates.filter((d) => salesState.dates.has(d)).sort()
       .map((date) => ({ date, value: totals.get(date) || 0 }));
   }
 
@@ -209,23 +215,18 @@
   }
 
   function aggregateInventory() {
-    return DATA.inventoryDates
-      .filter((d) => inventoryState.dates.has(d))
-      .sort()
-      .map((date) => {
-        const rows = DATA.inventory.filter((r) =>
-          r.date === date &&
-          inventoryState.products.has(String(r.productId)) &&
-          inventoryState.warehouses.has(r.warehouse)
-        );
-        return {
-          date,
-          total: rows.reduce((a, r) => a + Number(r.total || 0), 0),
-          warehouseStock: rows.reduce((a, r) => a + Number(r.warehouseStock || 0), 0),
-          storeStock: rows.reduce((a, r) => a + Number(r.storeStock || 0), 0),
-          inTransit: rows.reduce((a, r) => a + Number(r.inTransit || 0), 0),
-        };
-      });
+    return DATA.inventoryDates.filter((d) => inventoryState.dates.has(d)).sort().map((date) => {
+      const rows = DATA.inventory.filter((r) =>
+        r.date === date &&
+        inventoryState.products.has(String(r.productId)) &&
+        inventoryState.warehouses.has(r.warehouse)
+      );
+      const total = rows.reduce((a, r) => a + Number(r.total || 0), 0);
+      const warehouseStock = rows.reduce((a, r) => a + Number(r.warehouseStock || 0), 0);
+      const storeStock = rows.reduce((a, r) => a + Number(r.storeStock || 0), 0);
+      const inTransit = rows.reduce((a, r) => a + Number(r.inTransit || 0), 0);
+      return { date, total, warehouseStock, storeStock, inTransit, totalWithTransit: total + inTransit };
+    });
   }
 
   function kpiCard(extraClass, label, value, sub) {
@@ -237,57 +238,39 @@
       </div>`;
   }
 
-  function renderSalesKpis(daily) {
-    const total = daily.reduce((sum, r) => sum + r.value, 0);
-    const days = salesState.dates.size;
-    const avg = days ? total / days : 0;
-    let peak = null;
-    daily.forEach((r) => {
-      if (!peak || r.value > peak.value) peak = r;
-    });
-
-    $("salesKpis").innerHTML = [
-      kpiCard("accent", "选中范围销量", fmtInt(total), unitText),
-      kpiCard("", "日均销量", fmt1(avg), `${fmtInt(days)} 个所选销售日`),
-      kpiCard("teal", "单日峰值", peak ? fmtInt(peak.value) : "—", peak ? `${fullDate(peak.date)} ${weekday(peak.date)}` : "请选择时间"),
-      kpiCard("amber", "当前筛选范围", `${salesState.products.size} 商品 / ${salesState.warehouses.size} 仓`, `时间已选 ${days} 天`),
-    ].join("");
-  }
-
   const INVENTORY_SERIES = [
     { key: "total", name: "总仓和门店库存总量", color: "#2457d6", cardClass: "accent" },
     { key: "warehouseStock", name: "总仓库存", color: "#0f766e", cardClass: "teal" },
     { key: "storeStock", name: "门店总库存", color: "#d97706", cardClass: "amber" },
     { key: "inTransit", name: "在途库存", color: "#dc2626", cardClass: "red" },
+    { key: "totalWithTransit", name: "总量+在途库存", color: "#7c3aed", cardClass: "purple" },
   ];
 
-  function renderInventoryKpis(rows) {
-    const last = rows.length ? rows[rows.length - 1] : null;
-    const dateSub = last ? `快照日 ${fullDate(last.date)}` : "未选择快照日期";
-    $("inventoryKpis").innerHTML = INVENTORY_SERIES.map((s) =>
-      kpiCard(s.cardClass, s.name, last ? fmtInt(last[s.key]) : "0", dateSub)
-    ).join("");
-  }
+  const TURNOVER_METRICS = [
+    { key: "store", name: "A 门店库存周转天数", short: "A 门店", color: "#d97706" },
+    { key: "total", name: "B 总库存周转天数", short: "B 总库存", color: "#2457d6" },
+    { key: "totalWithTransit", name: "C 总库存含在途周转天数", short: "C 含在途", color: "#7c3aed" },
+  ];
 
-  function renderInventoryLegend() {
-    $("inventoryLegend").innerHTML = INVENTORY_SERIES.map((s) => {
-      const off = hiddenInventorySeries.has(s.key);
+  function renderLegend(hostId, items, hiddenSet, onChange) {
+    const host = $(hostId);
+    if (!host) return;
+    host.innerHTML = items.map((item) => {
+      const off = hiddenSet.has(item.key);
       return `
-        <button type="button" class="legend-item ${off ? "off" : ""}" data-series="${s.key}" aria-pressed="${!off}">
-          <span class="legend-dot" style="background:${s.color}"></span>${esc(s.name)}
+        <button type="button" class="legend-item ${off ? "off" : ""}" data-key="${esc(item.key)}" aria-pressed="${!off}">
+          <span class="legend-dot" style="background:${item.color}"></span>${esc(item.label || item.name)}
         </button>`;
     }).join("");
-
-    $("inventoryLegend").querySelectorAll(".legend-item").forEach((button) => {
+    host.querySelectorAll(".legend-item").forEach((button) => {
       button.addEventListener("click", () => {
-        const key = button.dataset.series;
-        if (hiddenInventorySeries.has(key)) hiddenInventorySeries.delete(key);
-        else hiddenInventorySeries.add(key);
-        renderInventory();
+        const key = button.dataset.key;
+        if (hiddenSet.has(key)) hiddenSet.delete(key);
+        else hiddenSet.add(key);
+        onChange();
       });
     });
   }
-
   function niceTicks(min, max, targetCount) {
     if (!(max > min)) return [0];
     const rough = (max - min) / targetCount;
@@ -308,7 +291,8 @@
     const series = (config.series || []).filter((s) => s && Array.isArray(s.values));
     host.innerHTML = "";
 
-    const hasValue = labels.length && series.length && series.some((s) => s.values.some((v) => Number.isFinite(v)));
+    const numericValues = series.flatMap((s) => s.values).filter(isFiniteNumber);
+    const hasValue = labels.length && series.length && numericValues.length > 0;
     if (!hasValue) {
       host.innerHTML = '<div class="empty">当前筛选条件下暂无数据，请至少选择一个商品、仓库和时间。</div>';
       return;
@@ -320,7 +304,7 @@
     const plotW = width - margin.left - margin.right;
     const plotH = height - margin.top - margin.bottom;
 
-    const rawMax = Math.max(...series.flatMap((s) => s.values).filter((v) => Number.isFinite(v)));
+    const rawMax = Math.max(...numericValues);
     const ticks = niceTicks(0, rawMax * 1.08, 5);
     const yMax = ticks[ticks.length - 1] || 1;
 
@@ -359,11 +343,22 @@
     });
 
     series.forEach((s) => {
-      const points = s.values.map((v, i) => [x(i), y(v)]);
-      const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-      svg += `<path d="${esc(path)}" fill="none" stroke="${s.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>`;
-      points.forEach((p, i) => {
-        svg += `<circle class="dot" data-i="${i}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4.5" fill="#ffffff" stroke="${s.color}" stroke-width="2.5"></circle>`;
+      let pathD = "";
+      let started = false;
+      s.values.forEach((v, i) => {
+        if (!isFiniteNumber(v)) {
+          started = false;
+          return;
+        }
+        const xx = x(i).toFixed(1);
+        const yy = y(v).toFixed(1);
+        pathD += `${started ? " L" : "M"}${xx},${yy}`;
+        started = true;
+      });
+      svg += `<path d="${esc(pathD)}" fill="none" stroke="${s.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>`;
+      s.values.forEach((v, i) => {
+        if (!isFiniteNumber(v)) return;
+        svg += `<circle class="dot" data-i="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4.5" fill="#ffffff" stroke="${s.color}" stroke-width="2.5"></circle>`;
       });
     });
 
@@ -407,11 +402,15 @@
         });
         tooltip.innerHTML = `
           <div class="tt-title">${esc(tooltipTitle(labels[i], i))}</div>
-          ${series.map((s) => `
+          ${series.map((s) => {
+            const raw = s.values[i];
+            const valueText = isFiniteNumber(raw) ? tooltipValue(raw, i, s) : "—";
+            return `
             <div class="tt-row">
               <span class="tt-name"><i class="tt-swatch" style="background:${s.color}"></i>${esc(s.name)}</span>
-              <span class="tt-value">${esc(tooltipValue(s.values[i], i, s))}</span>
-            </div>`).join("")}`;
+              <span class="tt-value">${esc(valueText)}</span>
+            </div>`;
+          }).join("")}`;
         tooltip.hidden = false;
         positionTooltip(event);
       });
@@ -422,6 +421,61 @@
       tooltip.hidden = true;
       guide.style.display = "none";
       clearHighlight();
+    });
+  }
+
+  function renderSalesKpis(daily) {
+    const total = daily.reduce((sum, r) => sum + r.value, 0);
+    const days = salesState.dates.size;
+    const avg = days ? total / days : 0;
+    let peak = null;
+    daily.forEach((r) => { if (!peak || r.value > peak.value) peak = r; });
+
+    $("salesKpis").innerHTML = [
+      kpiCard("accent", "选中范围销量", fmtInt(total), unitText),
+      kpiCard("", "日均销量", fmt1(avg), `${fmtInt(days)} 个所选销售日`),
+      kpiCard("teal", "单日峰值", peak ? fmtInt(peak.value) : "—", peak ? `${fullDate(peak.date)} ${weekday(peak.date)}` : "请选择时间"),
+      kpiCard("amber", "当前筛选范围", `${salesState.products.size} 商品 / ${salesState.warehouses.size} 仓`, `时间已选 ${days} 天`),
+    ].join("");
+  }
+
+  function buildSalesDimensionSeries(dimension) {
+    const labels = DATA.salesDates.filter((d) => salesState.dates.has(d)).sort();
+    const dimensionItems = dimension === "product"
+      ? productOptions.filter((o) => salesState.products.has(o.value)).map((o, i) => ({ key: o.value, label: o.label, color: colorAt(i) }))
+      : DATA.warehouses.filter((w) => salesState.warehouses.has(w)).map((w, i) => ({ key: w, label: w, color: colorAt(i) }));
+
+    const series = dimensionItems.map((item) => {
+      const values = labels.map((date) => DATA.sales.reduce((sum, r) => {
+        const dateMatch = r.date === date;
+        const dimensionMatch = dimension === "product" ? String(r.productId) === item.key : r.warehouse === item.key;
+        const otherMatch = dimension === "product" ? salesState.warehouses.has(r.warehouse) : salesState.products.has(String(r.productId));
+        return dateMatch && dimensionMatch && otherMatch ? sum + Number(r.qty || 0) : sum;
+      }, 0));
+      return { key: item.key, name: item.label, label: item.label, color: item.color, values };
+    });
+    return { labels, items: dimensionItems, series };
+  }
+
+  function renderSalesDimensionChart(kind) {
+    const dimension = kind === "product" ? "product" : "warehouse";
+    const hostId = kind === "product" ? "productSeriesChart" : "warehouseSeriesChart";
+    const legendId = kind === "product" ? "productSeriesLegend" : "warehouseSeriesLegend";
+    const hiddenSet = kind === "product" ? hiddenProductSeries : hiddenWarehouseSeries;
+    const built = buildSalesDimensionSeries(dimension);
+
+    renderLegend(legendId, built.items, hiddenSet, renderSales);
+    const visibleSeries = built.series.filter((s) => !hiddenSet.has(s.key));
+
+    renderLineChart($(hostId), {
+      labels: built.labels,
+      series: visibleSeries,
+      xFormatter: shortDate,
+      tooltipTitle: (d) => `${fullDate(d)} ${weekday(d)}`,
+      yFormatter: fmtInt,
+      tooltipValue: fmtInt,
+      height: kind === "product" ? 370 : 390,
+      ariaLabel: kind === "product" ? "PSD 分产品日趋势折线图" : "PSD 分仓库发货趋势折线图",
     });
   }
 
@@ -438,6 +492,9 @@
       height: 360,
       ariaLabel: "PSD 整体日趋势折线图",
     });
+
+    renderSalesDimensionChart("product");
+    renderSalesDimensionChart("warehouse");
 
     const monthly = aggregateMonthly(daily);
     const modeLabel = monthMode === "sum" ? "月销量" : "月日均销量";
@@ -457,14 +514,22 @@
       : "请选择至少一个销售日期。";
   }
 
+  function renderInventoryKpis(rows) {
+    const last = rows.length ? rows[rows.length - 1] : null;
+    const dateSub = last ? `快照日 ${fullDate(last.date)}` : "未选择快照日期";
+    $("inventoryKpis").innerHTML = INVENTORY_SERIES.map((s) =>
+      kpiCard(s.cardClass, s.name, last ? fmtInt(last[s.key]) : "0", dateSub)
+    ).join("");
+  }
+
   function renderInventory() {
     const rows = aggregateInventory();
     renderInventoryKpis(rows);
-    renderInventoryLegend();
+    renderLegend("inventoryLegend", INVENTORY_SERIES, hiddenInventorySeries, renderInventory);
     const visibleSeries = INVENTORY_SERIES.filter((s) => !hiddenInventorySeries.has(s.key));
     renderLineChart($("inventoryChart"), {
       labels: rows.map((r) => r.date),
-      series: visibleSeries.map((s) => ({ name: s.name, color: s.color, values: rows.map((r) => r[s.key]) })),
+      series: visibleSeries.map((s) => ({ key: s.key, name: s.name, color: s.color, values: rows.map((r) => r[s.key]) })),
       xFormatter: shortDate,
       tooltipTitle: (d) => `库存快照日 ${fullDate(d)}`,
       yFormatter: fmtInt,
@@ -474,79 +539,112 @@
       ariaLabel: "仓库阶段日期库存折线图",
     });
   }
+  function calcTurnoverAt(date, productSet, warehouseSet) {
+    const start = addDaysISO(date, -7);
+    const end = addDaysISO(date, -1);
+    let salesQty = 0;
+    DATA.sales.forEach((r) => {
+      if (
+        r.date >= start && r.date <= end &&
+        productSet.has(String(r.productId)) &&
+        warehouseSet.has(r.warehouse)
+      ) salesQty += Number(r.qty || 0);
+    });
 
-  function renderDetail() {
-    const table = $("detailTable");
-    if (detailMode === "sales") {
-      const rows = DATA.sales
-        .filter((r) =>
-          salesState.products.has(String(r.productId)) &&
-          salesState.warehouses.has(r.warehouse) &&
-          salesState.dates.has(r.date)
-        )
-        .sort((a, b) =>
-          a.date.localeCompare(b.date) ||
-          Number(a.productId) - Number(b.productId) ||
-          a.warehouse.localeCompare(b.warehouse, "zh-Hans-CN")
-        );
-      const shown = rows.slice(0, 1000);
-      table.innerHTML = `
-        <thead>
-          <tr><th>销售日期</th><th>商品名称</th><th>仓库</th><th class="num">销量</th></tr>
-        </thead>
-        <tbody>
-          ${shown.map((r) => `
-            <tr>
-              <td>${fullDate(r.date)} ${weekday(r.date)}</td>
-              <td>${esc(productName.get(String(r.productId)) || r.productId)}</td>
-              <td>${esc(r.warehouse)}</td>
-              <td class="num">${fmtInt(r.qty)}</td>
-            </tr>`).join("")}
-        </tbody>`;
+    const avg7 = salesQty / 7;
+    let warehouseStock = 0;
+    let storeStock = 0;
+    let inTransit = 0;
+    DATA.inventory.forEach((r) => {
+      if (r.date === date && productSet.has(String(r.productId)) && warehouseSet.has(r.warehouse)) {
+        warehouseStock += Number(r.warehouseStock || 0);
+        storeStock += Number(r.storeStock || 0);
+        inTransit += Number(r.inTransit || 0);
+      }
+    });
+
+    const totalStock = warehouseStock + storeStock;
+    const ratio = (stock) => avg7 > 0 ? stock / avg7 : null;
+    return {
+      start, end, salesQty, avg7,
+      warehouseStock, storeStock, inTransit, totalStock,
+      store: ratio(storeStock),
+      total: ratio(totalStock),
+      totalWithTransit: ratio(totalStock + inTransit),
+    };
+  }
+
+  function buildTurnoverRows() {
+    return DATA.inventoryDates.filter((d) => turnoverState.dates.has(d)).sort().map((date) => ({
+      date,
+      ...calcTurnoverAt(date, turnoverState.products, turnoverState.warehouses),
+    }));
+  }
+
+  function renderTurnoverKpis(rows) {
+    const latest = rows.length ? rows[rows.length - 1] : null;
+    const sub = latest
+      ? `前7天 ${fullDate(latest.start)}–${fullDate(latest.end)}；日均销量 ${fmt1(latest.avg7)}`
+      : "未选择快照日期";
+    $("turnoverKpis").innerHTML = [
+      kpiCard("amber", "A 门店库存周转天数", latest ? fmtDays(latest.store) : "—", sub),
+      kpiCard("accent", "B 总库存周转天数", latest ? fmtDays(latest.total) : "—", sub),
+      kpiCard("purple", "C 总库存含在途周转天数", latest ? fmtDays(latest.totalWithTransit) : "—", sub),
+    ].join("");
+  }
+
+  function renderTurnover() {
+    const rows = buildTurnoverRows();
+    const labels = rows.map((r) => r.date);
+    const metric = TURNOVER_METRICS.find((m) => m.key === turnoverMetric) || TURNOVER_METRICS[1];
+
+    $("turnoverMetricToggle").querySelectorAll("button").forEach((button) => {
+      button.classList.toggle("active", button.dataset.metric === turnoverMetric);
+    });
+    $("turnoverViewToggle").querySelectorAll("button").forEach((button) => {
+      button.classList.toggle("active", button.dataset.view === turnoverView);
+    });
+
+    let series = [];
+    if (turnoverView === "byProduct") {
+      const items = productOptions
+        .filter((o) => turnoverState.products.has(o.value))
+        .map((o, i) => ({ key: o.value, label: o.label, color: colorAt(i) }));
+      renderLegend("turnoverLegend", items, hiddenTurnoverSeries, renderTurnover);
+      series = items.filter((item) => !hiddenTurnoverSeries.has(item.key)).map((item) => ({
+        key: item.key,
+        name: item.label,
+        color: item.color,
+        values: labels.map((date) => calcTurnoverAt(date, new Set([item.key]), turnoverState.warehouses)[metric.key]),
+      }));
     } else {
-      const rows = DATA.inventory
-        .filter((r) =>
-          inventoryState.products.has(String(r.productId)) &&
-          inventoryState.warehouses.has(r.warehouse) &&
-          inventoryState.dates.has(r.date)
-        )
-        .sort((a, b) =>
-          a.date.localeCompare(b.date) ||
-          Number(a.productId) - Number(b.productId) ||
-          a.warehouse.localeCompare(b.warehouse, "zh-Hans-CN")
-        );
-      const shown = rows.slice(0, 1000);
-      table.innerHTML = `
-        <thead>
-          <tr>
-            <th>快照日期</th><th>商品名称</th><th>仓库</th>
-            <th class="num">总仓和门店库存总量</th>
-            <th class="num">总仓库存</th>
-            <th class="num">门店总库存</th>
-            <th class="num">在途库存</th>
-            <th class="num">7日均销</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${shown.map((r) => `
-            <tr>
-              <td>${fullDate(r.date)}</td>
-              <td>${esc(productName.get(String(r.productId)) || r.productId)}</td>
-              <td>${esc(r.warehouse)}</td>
-              <td class="num">${fmtInt(r.total)}</td>
-              <td class="num">${fmtInt(r.warehouseStock)}</td>
-              <td class="num">${fmtInt(r.storeStock)}</td>
-              <td class="num">${fmtInt(r.inTransit)}</td>
-              <td class="num">${r.avgDailySales == null ? "—" : fmt1(r.avgDailySales)}</td>
-            </tr>`).join("")}
-        </tbody>`;
+      $("turnoverLegend").innerHTML = "";
+      series = [{
+        key: metric.key,
+        name: metric.name,
+        color: metric.color,
+        values: rows.map((r) => r[metric.key]),
+      }];
     }
+
+    renderTurnoverKpis(rows);
+    renderLineChart($("turnoverChart"), {
+      labels,
+      series,
+      xFormatter: shortDate,
+      tooltipTitle: (d) => `库存快照日 ${fullDate(d)}`,
+      yFormatter: fmt1,
+      tooltipValue: (v) => `${fmt1(v)} 天`,
+      rotateX: false,
+      height: 400,
+      ariaLabel: "各产品各仓可周转天数折线图",
+    });
   }
 
   function renderAll() {
     renderSales();
     renderInventory();
-    renderDetail();
+    renderTurnover();
   }
 
   mountMultiSelect($("salesProductFilter"), {
@@ -588,6 +686,25 @@
     onChange: renderAll,
   });
 
+  mountMultiSelect($("turnoverProductFilter"), {
+    label: "商品名称",
+    options: productOptions,
+    selected: turnoverState.products,
+    onChange: renderTurnover,
+  });
+  mountMultiSelect($("turnoverWarehouseFilter"), {
+    label: "仓库",
+    options: warehouseOptions,
+    selected: turnoverState.warehouses,
+    onChange: renderTurnover,
+  });
+  mountMultiSelect($("turnoverDateFilter"), {
+    label: "时间",
+    options: inventoryDateOptions,
+    selected: turnoverState.dates,
+    onChange: renderTurnover,
+  });
+
   $("monthMetricToggle").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-mode]");
     if (!button) return;
@@ -596,12 +713,18 @@
     renderSales();
   });
 
-  $("detailModeToggle").addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-mode]");
+  $("turnoverMetricToggle").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-metric]");
     if (!button) return;
-    detailMode = button.dataset.mode;
-    $("detailModeToggle").querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === button));
-    renderDetail();
+    turnoverMetric = button.dataset.metric;
+    renderTurnover();
+  });
+
+  $("turnoverViewToggle").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-view]");
+    if (!button) return;
+    turnoverView = button.dataset.view;
+    renderTurnover();
   });
 
   $("metaLine").textContent = `销售日期 ${fullDate(DATA.meta.salesDateStart)}–${fullDate(DATA.meta.salesDateEnd)}；库存快照 ${DATA.meta.inventoryDates.map(fullDate).join("、")}；共 ${DATA.products.length} 个商品、${DATA.warehouses.length} 个仓库。`;
@@ -610,10 +733,7 @@
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      renderSales();
-      renderInventory();
-    }, 160);
+    resizeTimer = setTimeout(renderAll, 160);
   });
 
   renderAll();
