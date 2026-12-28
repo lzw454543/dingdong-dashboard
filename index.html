@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>食验室叮咚渠道销售与库存看板</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div>
+        <div class="eyebrow">DINGDONG CHANNEL · SALES &amp; INVENTORY</div>
+        <h1>食验室叮咚渠道销售与库存看板</h1>
+        <p id="metaLine" class="meta">数据加载中…</p>
+      </div>
+      <div class="header-chip">
+        <span class="status-dot"></span>
+        静态网页 · 筛选即时刷新
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap page-grid">
+    <section class="card intro-card">
+      <div>
+        <h2>看板口径</h2>
+        <p>
+          销售按“文件日期 D：昨日销量 = D-1，T-n 销量 = D-n”还原到自然日；
+          库存为文件命名日当天快照。所有商品、仓库、时间筛选均支持全选与多选。
+        </p>
+      </div>
+      <div class="logic-tags">
+        <span>日销售趋势</span>
+        <span>月度趋势</span>
+        <span>库存快照折线</span>
+      </div>
+    </section>
+
+    <section class="card dashboard-section" id="salesSection">
+      <div class="section-head">
+        <div>
+          <h2>1. PSD 销售数据</h2>
+          <p>筛选商品、仓库和销售日期后，图表按日期汇总销量。</p>
+        </div>
+        <div class="section-number">01</div>
+      </div>
+
+      <div class="filters">
+        <div id="salesProductFilter" class="filter-slot"></div>
+        <div id="salesWarehouseFilter" class="filter-slot"></div>
+        <div id="salesDateFilter" class="filter-slot"></div>
+      </div>
+
+      <div id="salesKpis" class="kpi-grid"></div>
+
+      <div class="chart-block">
+        <div class="chart-title-row">
+          <div>
+            <h3>A. PSD 整体日趋势</h3>
+            <p>横轴为销售日期，纵轴为所选范围内的销量合计。</p>
+          </div>
+        </div>
+        <div id="dailyChart" class="chart-host"></div>
+      </div>
+
+      <div class="chart-block">
+        <div class="chart-title-row">
+          <div>
+            <h3>B. 月度趋势</h3>
+            <p>按销售日期所在自然月汇总；若所选日期未覆盖整月，会标注实际天数。</p>
+          </div>
+          <div class="segmented" id="monthMetricToggle" role="group" aria-label="月度指标">
+            <button type="button" data-mode="sum" class="active">月销量</button>
+            <button type="button" data-mode="avg">月日均</button>
+          </div>
+        </div>
+        <div id="monthlyChart" class="chart-host"></div>
+        <p id="monthNote" class="chart-note"></p>
+      </div>
+    </section>
+
+    <section class="card dashboard-section" id="inventorySection">
+      <div class="section-head">
+        <div>
+          <h2>2. 仓库库存表</h2>
+          <p>按商品、仓库和库存快照日期筛选，对比四类库存指标。</p>
+        </div>
+        <div class="section-number">02</div>
+      </div>
+
+      <div class="filters">
+        <div id="inventoryProductFilter" class="filter-slot"></div>
+        <div id="inventoryWarehouseFilter" class="filter-slot"></div>
+        <div id="inventoryDateFilter" class="filter-slot"></div>
+      </div>
+
+      <div id="inventoryKpis" class="kpi-grid"></div>
+
+      <div class="chart-block">
+        <div class="chart-title-row">
+          <div>
+            <h3>A. 仓库阶段日期库存</h3>
+            <p>每个文件命名日为一个库存阶段点；点击图例可显示或隐藏指标。</p>
+          </div>
+          <div id="inventoryLegend" class="legend"></div>
+        </div>
+        <div id="inventoryChart" class="chart-host tall"></div>
+        <p class="chart-note">
+          注：“总仓和门店库存总量”等于“总仓库存 + 门店总库存”；“在途库存”为单独指标，未计入可用库存总量。
+        </p>
+      </div>
+    </section>
+
+    <section class="card detail-section">
+      <div class="section-head compact">
+        <div>
+          <h2>筛选后明细</h2>
+          <p>用于核对图表汇总结果，最多展示当前筛选后的前 1,000 行。</p>
+        </div>
+        <div class="segmented" id="detailModeToggle" role="group" aria-label="明细类型">
+          <button type="button" data-mode="sales" class="active">销售明细</button>
+          <button type="button" data-mode="inventory">库存明细</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="detailTable"></table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <span id="footerLine"></span>
+    </div>
+  </footer>
+
+  <script src="assets/data.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
